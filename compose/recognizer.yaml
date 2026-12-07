@@ -1,0 +1,22 @@
+services:
+  tomusicscore:
+    platform: linux/amd64
+    build:
+      context: ${TOMUSICSCORE_CONTEXT:-https://github.com/nanomen/tomusicscore.git#56e14ae233a061ca1298f3999fc44562ff398717}
+      target: musicxml
+    init: true
+    environment:
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng}
+      _JAVA_OPTIONS: ${VOCALTRAINER_OMR_JAVA_OPTIONS:--Xms32m -Xmx768m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC}
+    volumes:
+      - scores:/data
+    cpus: 2
+    mem_limit: ${VOCALTRAINER_MEMORY:-1g}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+volumes:
+  scores:

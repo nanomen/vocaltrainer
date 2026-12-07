@@ -1,0 +1,4 @@
+# Connect to an existing Docker network whose DNS advertises tomusicscore.
+services:
+  app:
+    network_mode: ${TOMUSICSCORE_NETWORK:-tomusicscore_default}

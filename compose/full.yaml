@@ -1,0 +1,3 @@
+# An explicit upstream URL selects an existing service.
+include:
+  - ./recognizer${TOMUSICSCORE_URL:+.external}.yaml

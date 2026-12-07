@@ -1,13 +1,14 @@
+include:
+  - ./compose/${VOCALTRAINER_TARGET:-full}.yaml
+
 services:
   app:
-    platform: linux/amd64
-    build:
-      context: .
-      target: ${VOCALTRAINER_TARGET:-full}
+    build: .
     ports:
       - "${PORT:-3000}:3000"
     environment:
-      - VOCALTRAINER_OMR_JAVA_OPTIONS
-    cpus: 2
-    mem_limit: ${VOCALTRAINER_MEMORY:-1g}
+      NO_PROXY: tomusicscore,host.docker.internal,localhost,127.0.0.1${NO_PROXY:+,${NO_PROXY}}
+      TOMUSICSCORE_URL: ${TOMUSICSCORE_URL:-http://tomusicscore:3000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped

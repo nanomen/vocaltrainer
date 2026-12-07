@@ -61,6 +61,7 @@ export function Dialog({ title, children, close }) {
 export function ImportDialog({ close, onImported }) {
   const [kind, setKind] = useState('midi'),
     [busy, setBusy] = useState(false),
+    [queued, setQueued] = useState(false),
     [err, error] = useState(''),
     [fileName, setFileName] = useState(''),
     [drag, setDrag] = useState(false);
@@ -83,21 +84,31 @@ export function ImportDialog({ close, onImported }) {
     setKind(type);
     setFileName(file.name);
     setBusy(true);
+    setQueued(false);
     const form = new FormData();
     form.append('file', file);
     controller.current = new AbortController();
     try {
-      const response = await fetch('/api/scores', {
-        method: 'POST',
-        body: form,
-        signal: controller.current.signal,
+      const signal = controller.current.signal;
+      let response = await fetch(type === 'sheet' ? '/api/scores?async=1' : '/api/scores', {
+        method: 'POST', body: form, signal,
       });
-      const data = await response.json().catch(() => ({}));
+      let data = await response.json().catch(() => ({}));
+      if (response.status === 202) {
+        const { status_url, id, title } = data;
+        do {
+          setQueued(data.status !== 'processing');
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          signal.throwIfAborted();
+          response = await fetch(status_url, { signal, cache: 'no-store' });
+          data = await response.json().catch(() => ({}));
+        } while (response.status === 202);
+        data.id = id;
+        data.title = title;
+      }
       if (!response.ok || !data.parts)
-        throw new Error(
-          data.error || 'Не удалось загрузить партитуру. Повторите попытку.',
-        );
-      await onImported(data, controller.current.signal);
+        throw new Error(data.error || 'Не удалось загрузить партитуру. Повторите попытку.');
+      await onImported(data, signal);
     } catch (e) {
       if (e.name !== 'AbortError') {
         error(e.message);
@@ -159,7 +170,7 @@ export function ImportDialog({ close, onImported }) {
           {busy
             ? kind === 'midi'
               ? 'Читаем MIDI…'
-              : 'Распознаём печатные ноты…'
+              : queued ? 'В очереди на распознавание…' : 'Распознаём печатные ноты…'
             : 'Выберите или перетащите файл'}
         </strong>
         <span>
