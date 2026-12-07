@@ -1,7 +1,9 @@
 FROM node:22-bookworm-slim AS web
 WORKDIR /src
 COPY web/package*.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=secret,id=build_ca \
+    if [ -r /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi && \
+    npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
@@ -26,7 +28,7 @@ ADD --checksum=sha256:f20113aaa33b3149ec8d6a09b2a7963360e65fafd92d69389987a85bbc
 ADD --checksum=sha256:daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047 https://raw.githubusercontent.com/tesseract-ocr/tessdata/4.1.0/eng.traineddata /tmp/eng.traineddata
 RUN dpkg-deb -x /tmp/audiveris.deb /stage
 
-FROM ubuntu:24.04
+FROM ubuntu:24.04 AS full
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libasound2t64 libxext6 libxi6 libxrender1 libxtst6 libfontconfig1 libgomp1 \
     fonts-dejavu-core && rm -rf /var/lib/apt/lists/* && \

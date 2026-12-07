@@ -1,0 +1,13 @@
+services:
+  app:
+    platform: linux/amd64
+    build:
+      context: .
+      target: ${VOCALTRAINER_TARGET:-full}
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - VOCALTRAINER_OMR_JAVA_OPTIONS
+    cpus: 2
+    mem_limit: ${VOCALTRAINER_MEMORY:-1g}
+    restart: unless-stopped
