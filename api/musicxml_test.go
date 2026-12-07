@@ -55,7 +55,7 @@ func TestReadMusicXML(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []Note{{60, 1, 3}, {64, 1, 2}, {55, 2, 3}}
+		want := []Note{{Pitch: 60, Start: 1, End: 3, Voice: "1"}, {Pitch: 64, Start: 1, End: 2, Voice: "1"}, {Pitch: 55, Start: 2, End: 3, Voice: "2"}}
 		if s.BPM != 60 || s.Meter != "3/4" || s.Duration != 3 || len(s.Parts) != 1 || s.Parts[0].Name != "Альт" || !reflect.DeepEqual(s.Parts[0].Notes, want) {
 			t.Fatalf("%s: %+v", file, s)
 		}
@@ -66,7 +66,7 @@ func TestReadMusicXML(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := readExports(context.Background(), []string{later, path})
-	if err != nil || s.Duration != 6 || s.Parts[0].Notes[0].Pitch != 60 || s.Parts[0].Notes[3] != (Note{62, 4, 6}) {
+	if err != nil || s.Duration != 6 || s.Parts[0].Notes[0].Pitch != 60 || s.Parts[0].Notes[3] != (Note{Pitch: 62, Start: 4, End: 6, Voice: "1"}) {
 		t.Fatalf("movements: %+v %v", s, err)
 	}
 }

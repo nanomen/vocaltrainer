@@ -209,13 +209,15 @@ func appendBarNotes(part *Part, b bar, beat float64, ties map[tieKey]int, total 
 			return errLargeScore
 		}
 		start, end := beat+n.Start, beat+n.End
-		key := tieKey{n.Pitch, n.voice, n.staff}
+		key := tieKey{n.Pitch, n.Voice, n.Staff}
 		index, connected := ties[key]
 		if n.tieStop && connected && math.Abs(part.Notes[index].End-start) < 1e-7 {
 			part.Notes[index].End = end
 		} else {
 			index = len(part.Notes)
-			part.Notes = append(part.Notes, Note{n.Pitch, start, end})
+			note := n.Note
+			note.Start, note.End = start, end
+			part.Notes = append(part.Notes, note)
 		}
 		if n.tieStart {
 			ties[key] = index

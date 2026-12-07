@@ -36,3 +36,19 @@ func TestVocalPartsAndTempo(t *testing.T) {
 		}
 	}
 }
+
+func TestInstrumentChangeDuringHeldNote(t *testing.T) {
+	events := []byte{0, 0xc0, 40, 0, 0x90, 60, 90, 48, 0xc0, 52, 0, 0x90, 64, 90, 48, 0x80, 60, 0, 48, 0x80, 64, 0, 0, 0xff, 0x2f, 0}
+	var midi bytes.Buffer
+	midi.Write([]byte{'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 'M', 'T', 'r', 'k'})
+	binary.Write(&midi, binary.BigEndian, uint32(len(events)))
+	midi.Write(events)
+	s, err := parseMIDI(midi.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.Parts[0]
+	if len(p.Notes) != 2 || p.Notes[0] != (Note{Pitch: 60, End: .5, Program: 41}) || p.Notes[1] != (Note{Pitch: 64, Start: .25, End: .75, Program: 53}) {
+		t.Fatalf("%+v", p)
+	}
+}

@@ -13,9 +13,19 @@ export const solfege = [
   'Ля♯',
   'Си',
 ];
-export function pitchName(pitch, octave = true) {
+const naturalPitch = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+export function pitchName(pitch, octave = true, step) {
   if (pitch == null || !Number.isFinite(pitch)) return '—';
   const p = Math.round(pitch);
+  const natural = naturalPitch[step];
+  if (typeof natural === 'number') {
+    const alter = (((p - natural + 6) % 12 + 12) % 12) - 6;
+    if (Math.abs(alter) <= 2) {
+      const accidental = (alter < 0 ? '♭' : '♯').repeat(Math.abs(alter));
+      return solfege[natural] + accidental + (octave ? Math.floor((p - alter) / 12) - 1 : '');
+    }
+  }
   return solfege[((p % 12) + 12) % 12] + (octave ? Math.floor(p / 12) - 1 : '');
 }
 export function clock(seconds) {

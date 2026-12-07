@@ -37,6 +37,7 @@ import {
   pitchName,
   Player,
 } from './audio';
+import { practiceParts } from './parts';
 import { savedScores, saveScore } from './library';
 import { Dialog, HelpDialog, ImportDialog } from './dialogs';
 import './style.css';
@@ -83,15 +84,18 @@ function App() {
     current = useRef({}),
     pending = useRef(false);
   const score = catalog.find((s) => s.id === id) || catalog[0],
-    notes = score?.parts[part]?.notes || [],
+    parts = useMemo(() => practiceParts(score), [score]),
+    notes = parts[part]?.notes || [],
     index = useMemo(() => makeIndex(notes), [notes]);
+  const noteAt = (t) => overlapping(notes, index, t, t + 0.000001)
+    .reduce((highest, n) => !highest || n.pitch > highest.pitch ? n : highest, null);
   const targetAt = (t) => {
-    const active = overlapping(notes, index, t, t + 0.000001);
-    return active.length
-      ? Math.max(...active.map((n) => n.pitch)) + shift
-      : null;
+    const note = noteAt(t);
+    return note ? note.pitch + shift : null;
   };
-  const currentTarget = targetAt(time);
+  const currentNote = noteAt(time);
+  const currentTarget = currentNote ? currentNote.pitch + shift : null;
+  const writtenStep = shift % 12 === 0 ? currentNote?.step : undefined;
   const target =
     mic === 'on' && meter.pitch != null && currentTarget != null
       ? 100 * (meter.pitch - currentTarget)
@@ -201,7 +205,7 @@ function App() {
   }
   function configure({ rate = speed, trans = shift, partIndex = part }) {
     const p = player.current,
-      ns = score.parts[partIndex].notes,
+      ns = parts[partIndex].notes,
       t = p.active ? p.time() : time;
     if (p.active) p.start(ns, makeIndex(ns), score.duration, t, rate, trans);
     if (trans !== shift || partIndex !== part) resetStats();
@@ -414,13 +418,13 @@ function App() {
                         <Clock3 />
                         {clock(score.duration / speed)}
                       </span>
-                      {score.parts.length > 1 && (
+                      {parts.length > 1 && (
                         <button
                           className="part-switch"
                           title="Выбрать партию"
                           onClick={() => setDialog('settings')}
                         >
-                          {score.parts[part].name}
+                          {parts[part].name}
                           <ChevronDown size={12} />
                         </button>
                       )}
@@ -434,6 +438,11 @@ function App() {
                     {score.source}
                   </span>
                 </section>
+                {score.warnings?.length > 0 && (
+                  <aside className="score-warnings" aria-label="Качество распознавания">
+                    {score.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+                  </aside>
+                )}
                 <section className="monitor card">
                   <div className="monitor-head">
                     <div className="section-title">
@@ -654,12 +663,12 @@ function App() {
                   <div className="note-readings">
                     <div>
                       <span>Целевая нота</span>
-                      <b>{pitchName(currentTarget)}</b>
+                      <b>{pitchName(currentTarget, true, writtenStep)}</b>
                     </div>
                     <div>
                       <span>Ваш голос</span>
                       <b className={meter.pitch == null ? 'empty' : ''}>
-                        {pitchName(meter.pitch)}
+                        {pitchName(meter.pitch, true, Math.round(meter.pitch) === currentTarget ? writtenStep : undefined)}
                       </b>
                     </div>
                   </div>
@@ -782,7 +791,7 @@ function App() {
                 value={part}
                 onChange={(e) => configure({ partIndex: +e.target.value })}
               >
-                {score.parts.map((p, i) => (
+                {parts.map((p, i) => (
                   <option key={i} value={i}>
                     {p.name}
                   </option>

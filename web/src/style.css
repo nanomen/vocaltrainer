@@ -394,6 +394,7 @@ main {
 .metadata {
   margin-top: 11px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   font-size: 10.5px;
@@ -1731,3 +1732,14 @@ footer i {
   border-radius: 4px;
   font-size: 10px;
 }
+
+.score-warnings {
+  border-left: 3px solid #c07b2d;
+  padding: 8px 14px;
+  background: #fff5e6;
+  color: #62411e;
+  border-radius: 4px;
+  font-size: .86rem;
+  line-height: 1.5;
+}
+.score-warnings p { margin: 3px 0; }

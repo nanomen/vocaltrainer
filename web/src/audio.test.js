@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPitch, hz } from './audio.js';
+import { pitchName, detectPitch, hz } from './audio.js';
 
 test('recognizes signed sub-semitone deviations across the vocal range', () => {
   for (const sampleRate of [44100, 48000]) {
@@ -15,4 +15,11 @@ test('recognizes signed sub-semitone deviations across the vocal range', () => {
     }
   }
   assert.equal(detectPitch(new Float32Array(4096), 44100).pitch, null);
+});
+
+test('pitch labels follow written flats, including across the octave boundary', () => {
+  assert.equal(pitchName(66, true, 'G'), 'Соль♭4');
+  assert.equal(pitchName(59, true, 'C'), 'До♭4');
+  assert.equal(pitchName(60, true, 'B'), 'Си♯3');
+  assert.equal(pitchName(66), 'Фа♯4');
 });

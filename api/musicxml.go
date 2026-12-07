@@ -24,7 +24,6 @@ var errNotation = errors.New("Не удалось прочитать музык�
 // Work in quarter notes until all parts, repeats and tempo changes have been aligned.
 type beatNote struct {
 	Note
-	voice, staff      string
 	tieStart, tieStop bool
 }
 type tempoPoint struct{ beat, bpm, seconds float64 }
@@ -258,7 +257,10 @@ func readBar(d *xml.Decoder, state *staffState, budget *xmlBudget) (bar, error) 
 			if pitch < 0 || pitch > 127 {
 				return errNotation
 			}
-			note := beatNote{Note: Note{pitch, start, end}, voice: n.Voice, staff: n.Staff}
+			note := beatNote{Note: Note{Pitch: pitch, Start: start, End: end, Staff: n.Staff, Voice: n.Voice}}
+			if n.Pitch.Alter != 0 && trans%12 == 0 {
+				note.Step = n.Pitch.Step
+			}
 			ties := n.Ties
 			if len(ties) == 0 {
 				ties = n.Tied

@@ -201,7 +201,7 @@ export function NotePlot({
         c.font = '600 10px "Inter",sans-serif';
         c.fillStyle = '#583920';
         c.textAlign = 'center';
-        c.fillText(pitchName(n.pitch + shift, false), a + width / 2, yy + 0.7);
+        c.fillText(pitchName(n.pitch + shift, false, shift % 12 === 0 ? n.step : undefined), a + width / 2, yy + 0.7);
       }
     });
     c.beginPath();

@@ -15,6 +15,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -67,20 +69,55 @@ func recognize(ctx context.Context, data io.Reader, ext string) (Score, error) {
 		return empty, errFileSize
 	}
 
-	cmd := exec.CommandContext(ctx, engine, "-batch", "-swap", "-export", "-output", dir, "--", src)
+	input := photoInput{path: src}
+	if ext != ".pdf" {
+		input, err = preparePhoto(ctx, src, dir)
+		if err != nil {
+			return empty, err
+		}
+		// Release decoded pixels before the JVM starts in the same container.
+		debug.FreeOSMemory()
+	}
+	score, err := transcribe(ctx, engine, input.path, filepath.Join(dir, "export"), input.smallStaff)
+	if errors.Is(err, errNoStaves) && input.grayscale != "" && ctx.Err() == nil {
+		// A global threshold can break a faint staff line. Let Audiveris
+		// use its adaptive filter on the preserved grayscale page.
+		score, err = transcribe(ctx, engine, input.grayscale, filepath.Join(dir, "retry"), input.smallStaff)
+	}
+	return score, err
+}
+
+var errNoStaves = errors.New("Не удалось прочитать нотный стан. Попробуйте более чёткий скан печатных нот.")
+
+func transcribe(ctx context.Context, engine, src, dir string, smallStaff bool) (Score, error) {
+	var empty Score
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return empty, err
+	}
+	args := []string{"-batch", "-swap", "-transcribe", "-export"}
+	if smallStaff {
+		// Keep a note's augmentation dot from also lengthening a nearby
+		// rest in a second voice on an enlarged staff.
+		args = append(args, "-constant", "org.audiveris.omr.sig.relation.AugmentationRelation.restHeightRatio=0.25")
+	}
+	cmd := exec.CommandContext(ctx, engine, append(args, "-output", dir, "--", src)...)
 	cmd.WaitDelay = 3 * time.Second
 	const defaults = "-Xms32m -Xmx768m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC"
 	cmd.Env = append(os.Environ(), "_JAVA_OPTIONS="+env("VOCALTRAINER_OMR_JAVA_OPTIONS", env("_JAVA_OPTIONS", defaults)), "OMP_THREAD_LIMIT="+env("OMP_THREAD_LIMIT", "2"))
-	if err := cmd.Run(); err != nil {
-		log.Printf("OMR: %v", err)
+	runErr := cmd.Run()
+	if runErr != nil {
+		log.Printf("OMR: %v", runErr)
 	}
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	var exports []string
-	err = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+	var exports, logs []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(path, ".log") {
+			logs = append(logs, path)
 		}
 		if !d.IsDir() && (strings.HasSuffix(path, ".mxl") || strings.HasSuffix(path, ".musicxml")) {
 			exports = append(exports, path)
@@ -91,14 +128,52 @@ func recognize(ctx context.Context, data io.Reader, ext string) (Score, error) {
 		return empty, err
 	}
 	if len(exports) == 0 {
-		return empty, errors.New("Не удалось прочитать нотный стан. Попробуйте более чёткий скан печатных нот.")
+		return empty, errNoStaves
 	}
 	score, err := readExports(ctx, exports)
 	if err != nil && !errors.Is(err, errLargeScore) && ctx.Err() == nil {
 		log.Printf("MusicXML: %v", err)
 		return empty, errNotation
 	}
+	if err == nil {
+		if smallStaff {
+			score.Warnings = append(score.Warnings, "На снимке мелкий нотный стан. Сверьте высоту нот и знаки альтерации с оригиналом.")
+		}
+		if bars := uncertainBars(logs); len(bars) > 0 {
+			score.Warnings = append(score.Warnings, "Проверьте ноты и паузы в тактах "+strings.Join(bars, ", ")+". Распознаватель обнаружил расхождения в ритме.")
+		}
+		if runErr != nil {
+			score.Warnings = append(score.Warnings, "Обработка прервалась. В распознанной партии могут отсутствовать фрагменты.")
+		}
+	}
 	return score, err
+}
+
+var badRhythm = regexp.MustCompile(`MeasureStack#([0-9]+) no correct rhythm`)
+
+func uncertainBars(logs []string) []string {
+	var bars []string
+	seen := map[string]bool{}
+	for _, path := range logs {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		scanner := bufio.NewScanner(f)
+		for scanner.Scan() {
+			m := badRhythm.FindStringSubmatch(scanner.Text())
+			if m != nil && !seen[m[1]] {
+				if len(bars) == 12 {
+					f.Close()
+					return append(bars, "…")
+				}
+				seen[m[1]] = true
+				bars = append(bars, m[1])
+			}
+		}
+		f.Close()
+	}
+	return bars
 }
 
 func uploadedFile(r *http.Request) (*multipart.Part, error) {
@@ -156,7 +231,9 @@ func upload(w http.ResponseWriter, r *http.Request) {
 		buffered := bufio.NewReader(data)
 		header, _ := buffered.Peek(512)
 		kind := http.DetectContentType(header)
-		if kind != "image/jpeg" && kind != "image/png" && !(ext == ".pdf" && strings.HasPrefix(string(header), "%PDF-")) {
+		valid := (ext == ".pdf" && strings.HasPrefix(string(header), "%PDF-")) ||
+			(ext == ".png" && kind == "image/png") || ((ext == ".jpg" || ext == ".jpeg") && kind == "image/jpeg")
+		if !valid {
 			fail(w, 400, "Формат файла не соответствует PDF, JPEG или PNG.")
 			return
 		}

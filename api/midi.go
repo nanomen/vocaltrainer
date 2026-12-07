@@ -13,27 +13,36 @@ import (
 )
 
 type Note struct {
-	Pitch int     `json:"pitch"`
-	Start float64 `json:"start"`
-	End   float64 `json:"end"`
+	Pitch   int     `json:"pitch"`
+	Start   float64 `json:"start"`
+	End     float64 `json:"end"`
+	Step    string  `json:"step,omitempty"` // Written letter for enharmonic spellings in MusicXML.
+	Staff   string  `json:"staff,omitempty"`
+	Program int     `json:"program,omitempty"` // One-based GM program when a channel changes instruments.
+	Voice   string  `json:"voice,omitempty"`
 }
 type Part struct {
 	Name  string `json:"name"`
 	Notes []Note `json:"notes"`
 }
 type Score struct {
-	ID       string  `json:"id"`
-	Title    string  `json:"title"`
-	Composer string  `json:"composer"`
-	BPM      int     `json:"bpm"`
-	Meter    string  `json:"meter"`
-	Duration float64 `json:"duration"`
-	Parts    []Part  `json:"parts"`
-	Source   string  `json:"source"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Composer string   `json:"composer"`
+	BPM      int      `json:"bpm"`
+	Meter    string   `json:"meter"`
+	Duration float64  `json:"duration"`
+	Parts    []Part   `json:"parts"`
+	Source   string   `json:"source"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+type heldNote struct {
+	tick    int64
+	program int
 }
 type tickNote struct {
-	pitch      int
-	start, end int64
+	pitch, program int
+	start, end     int64
 }
 type tempo struct {
 	tick int64
@@ -96,7 +105,8 @@ func parseMIDI(data []byte) (Score, error) {
 		var running byte
 		name := ""
 		var channels [16][]tickNote
-		starts := map[int][]int64{}
+		var programs [16]int
+		starts := map[int][]heldNote{}
 		for r.Len() > 0 {
 			dt, e := variable(r)
 			if e != nil {
@@ -169,9 +179,13 @@ func parseMIDI(data []byte) (Score, error) {
 			if ch == 9 {
 				continue
 			}
+			if kind == 12 {
+				programs[ch] = int(key)
+				continue
+			}
 			id := ch*128 + int(key)
 			if kind == 9 && vel > 0 {
-				starts[id] = append(starts[id], tick)
+				starts[id] = append(starts[id], heldNote{tick, programs[ch]})
 				total++
 				if total > 60000 {
 					return s, errors.New("Слишком много нот. Загрузите отдельный фрагмент партитуры.")
@@ -179,8 +193,8 @@ func parseMIDI(data []byte) (Score, error) {
 			} else if kind == 8 || kind == 9 {
 				a := starts[id]
 				if len(a) > 0 {
-					if tick > a[0] {
-						channels[ch] = append(channels[ch], tickNote{int(key), a[0], tick})
+					if tick > a[0].tick {
+						channels[ch] = append(channels[ch], tickNote{int(key), a[0].program, a[0].tick, tick})
 					}
 					starts[id] = a[1:]
 				}
@@ -188,8 +202,8 @@ func parseMIDI(data []byte) (Score, error) {
 		}
 		for id, vals := range starts {
 			for _, v := range vals {
-				if tick > v {
-					channels[id/128] = append(channels[id/128], tickNote{id % 128, v, tick})
+				if tick > v.tick {
+					channels[id/128] = append(channels[id/128], tickNote{id % 128, v.program, v.tick, tick})
 				}
 			}
 		}
@@ -231,8 +245,18 @@ func parseMIDI(data []byte) (Score, error) {
 	for _, p := range parts {
 		part := Part{Name: p.name}
 		sort.SliceStable(p.notes, func(i, j int) bool { return p.notes[i].start < p.notes[j].start })
+		multiProgram := false
 		for _, n := range p.notes {
-			note := Note{n.pitch, seconds(n.start), seconds(n.end)}
+			if n.program != p.notes[0].program {
+				multiProgram = true
+				break
+			}
+		}
+		for _, n := range p.notes {
+			note := Note{Pitch: n.pitch, Start: seconds(n.start), End: seconds(n.end)}
+			if multiProgram {
+				note.Program = n.program + 1
+			}
 			part.Notes = append(part.Notes, note)
 			s.Duration = math.Max(s.Duration, note.End)
 		}
